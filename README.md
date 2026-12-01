@@ -2,7 +2,7 @@
 
 One source of truth for device settings, with transactions and connectors.
 
-Describe your settings once (key, label, group, type, range, presets, flags, how a change takes effect) in a table over your own config struct. Every connector goes through transactions that validate, merge only what changed, persist, apply and notify listeners. Included connectors: RPC (`config.get`, `config.set`, paged `settings.schema` so hosts can build forms) over jcl-devrpc, and OSC over UDP (only settings flagged safe for unauthenticated LAN access). jcl-esp-ui builds on-device menus from the same table.
+Describe your settings once (key, label, group, type, range, presets, flags, how a change takes effect) in a table over your own config struct. Every connector goes through transactions that validate, merge only what changed, persist, apply and notify listeners. Included connectors: RPC (`config.get`, `config.set`, paged `settings.schema` so hosts can build forms) over jcl-devrpc, and OSC over UDP (only settings flagged safe for unauthenticated LAN access). jcl-esp-ui builds on-device menus from the same table, and [jcl-settings-web](https://github.com/jeremy-lx-design/jcl-settings-web) a browser settings page.
 
 Part of the jcl libraries (category: Device management). Used by [ble-tracking](https://github.com/jeremy-lx-design/ble-tracking).
 

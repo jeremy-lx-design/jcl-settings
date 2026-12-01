@@ -76,7 +76,7 @@ typedef struct {
 #define JCL_SET_FLAG(T, f, m) .offset = offsetof(T, f), .size = 1, .bit = (m) /* bool = one bit of a byte */
 #define JCL_SET_PRESETS(a)    .presets = a, .n_presets = sizeof(a) / sizeof(a[0])
 
-typedef enum { JCL_SRC_BOOT, JCL_SRC_BLE, JCL_SRC_MQTT, JCL_SRC_LOCAL, JCL_SRC_OSC } jcl_set_src_t;
+typedef enum { JCL_SRC_BOOT, JCL_SRC_BLE, JCL_SRC_MQTT, JCL_SRC_LOCAL, JCL_SRC_OSC, JCL_SRC_WEB } jcl_set_src_t;
 
 typedef struct {
     uint8_t     store[JCL_SETTINGS_STORE_MAX];
