@@ -215,6 +215,68 @@ bool jcl_settings_set_str(jcl_settings_txn_t *t, const jcl_setting_t *s, const c
     return true;
 }
 
+/* "-1.25" with 3 decimals -> -1250. Extra digits round. */
+static bool parse_fixed(const char *p, int dec, int32_t *out) {
+    bool neg = *p == '-';
+    if (*p == '-' || *p == '+') p++;
+    int64_t v    = 0;
+    int     frac = -1, round = 0;
+    bool    digits = false;
+    for (; *p; p++) {
+        if (*p == '.' && frac < 0) {
+            frac = 0;
+            continue;
+        }
+        if (*p < '0' || *p > '9') return false;
+        digits = true;
+        if (frac >= dec) {
+            if (frac++ == dec) round = *p >= '5';
+            continue;
+        }
+        v = v * 10 + (*p - '0');
+        if (frac >= 0) frac++;
+        if (v > INT32_MAX) return false;
+    }
+    if (!digits) return false;
+    for (int f = frac < 0 ? 0 : frac; f < dec; f++) {
+        v *= 10;
+        if (v > INT32_MAX) return false;
+    }
+    v += round;
+    if (v > INT32_MAX) return false;
+    *out = (int32_t)(neg ? -v : v);
+    return true;
+}
+
+bool jcl_settings_parse(const jcl_setting_t *s, const char *text, int32_t *v) {
+    if (s->type == JCL_SET_BOOL) {
+        if (!strcmp(text, "true") || !strcmp(text, "on")) {
+            *v = 1;
+            return true;
+        }
+        if (!strcmp(text, "false") || !strcmp(text, "off")) {
+            *v = 0;
+            return true;
+        }
+    }
+    return parse_fixed(text, s->type == JCL_SET_INT ? s->decimals : 0, v);
+}
+
+bool jcl_settings_set_text(jcl_settings_txn_t *t, const jcl_setting_t *s, const char *text) {
+    if (s && s->type == JCL_SET_STR) return jcl_settings_set_str(t, s, text);
+    int32_t v;
+    if (s && !jcl_settings_parse(s, text, &v)) {
+        t->error = "number expected";
+        return false;
+    }
+    return jcl_settings_set_int(t, s, v);
+}
+
+const char *jcl_settings_src_name(jcl_set_src_t src) {
+    static const char *const k[] = {"boot", "app (BLE)", "app (MQTT)", "here", "OSC", "web page", "another node"};
+    return (unsigned)src < sizeof(k) / sizeof(k[0]) ? k[src] : "elsewhere";
+}
+
 bool jcl_settings_commit(jcl_settings_txn_t *t, jcl_set_src_t src, bool *reboot) {
     if (reboot) *reboot = false;
     if (t->error) {

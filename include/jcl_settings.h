@@ -76,7 +76,18 @@ typedef struct {
 #define JCL_SET_FLAG(T, f, m) .offset = offsetof(T, f), .size = 1, .bit = (m) /* bool = one bit of a byte */
 #define JCL_SET_PRESETS(a)    .presets = a, .n_presets = sizeof(a) / sizeof(a[0])
 
-typedef enum { JCL_SRC_BOOT, JCL_SRC_BLE, JCL_SRC_MQTT, JCL_SRC_LOCAL, JCL_SRC_OSC, JCL_SRC_WEB } jcl_set_src_t;
+typedef enum {
+    JCL_SRC_BOOT,
+    JCL_SRC_BLE,
+    JCL_SRC_MQTT,
+    JCL_SRC_LOCAL,
+    JCL_SRC_OSC,
+    JCL_SRC_WEB,
+    JCL_SRC_PEER
+} jcl_set_src_t;
+
+/* Where a change came from, for messages: "app (BLE)", "web page", ... */
+const char *jcl_settings_src_name(jcl_set_src_t src);
 
 typedef struct {
     uint8_t     store[JCL_SETTINGS_STORE_MAX];
@@ -131,6 +142,10 @@ int32_t                   jcl_settings_next(const jcl_setting_t *s, int32_t v, i
 void                      jcl_settings_begin(jcl_settings_txn_t *t);
 bool                      jcl_settings_set_int(jcl_settings_txn_t *t, const jcl_setting_t *s, int32_t v);
 bool                      jcl_settings_set_str(jcl_settings_txn_t *t, const jcl_setting_t *s, const char *v);
+/* Any type from text: "1" / "true" / "on", "-1.25" (decimals; extra digits round), or the string itself. */
+bool                      jcl_settings_set_text(jcl_settings_txn_t *t, const jcl_setting_t *s, const char *text);
+/* Number from text, as set_text reads it (no range check). */
+bool                      jcl_settings_parse(const jcl_setting_t *s, const char *text, int32_t *v);
 bool                      jcl_settings_txn_changed(const jcl_settings_txn_t *t, const jcl_setting_t *s);
 bool                      jcl_settings_txn_given(const jcl_settings_txn_t *t, const jcl_setting_t *s);
 void                      jcl_settings_mark(jcl_settings_txn_t *t, const jcl_setting_t *s);
