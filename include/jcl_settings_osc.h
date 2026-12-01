@@ -12,11 +12,11 @@ extern "C" {
 #endif
 
 typedef struct {
-    uint16_t port;                  /* 0 = off */
-    const char *prefix;             /* address root, e.g. "/bletrack" */
-    const char *(*name)(void);      /* device name (to address one device) */
-    const char *(*id)(void);        /* device id (same) */
-    void (*identify)(int seconds);  /* NULL: /identify ignored */
+    uint16_t    port;              /* 0 = off */
+    const char *prefix;            /* address root, e.g. "/bletrack" */
+    const char *(*name)(void);     /* device name (to address one device) */
+    const char *(*id)(void);       /* device id (same) */
+    void (*identify)(int seconds); /* NULL: /identify ignored */
 } jcl_settings_osc_cfg_t;
 
 /* Listen if cfg->port != 0. cfg must stay valid. */

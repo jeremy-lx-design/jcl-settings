@@ -8,16 +8,14 @@
 
 #define FAIL(code, msg) JCL_RPC_FAIL(ctx, code, msg)
 
-static bool m_config_get(jcl_rpc_ctx_t *ctx, const jr_t *r, int p, jw_t *w)
-{
+static bool m_config_get(jcl_rpc_ctx_t *ctx, const jr_t *r, int p, jw_t *w) {
     jcl_settings_to_json(w);
     return true;
 }
 
 static char s_errbuf[96]; /* RPC task only */
 
-static bool set_from_json(jcl_settings_txn_t *t, const jcl_setting_t *s, const jr_t *r, int v)
-{
+static bool set_from_json(jcl_settings_txn_t *t, const jcl_setting_t *s, const jr_t *r, int v) {
     if (s->type == JCL_SET_STR) {
         static char buf[256]; /* RPC task only; largest string setting */
         if (!jr_str(r, v, buf, sizeof(buf))) {
@@ -27,7 +25,7 @@ static bool set_from_json(jcl_settings_txn_t *t, const jcl_setting_t *s, const j
         return jcl_settings_set_str(t, s, buf);
     }
     int32_t n;
-    bool b;
+    bool    b;
     if (s->type == JCL_SET_BOOL && jr_bool(r, v, &b)) {
         n = b;
     } else if (!(s->decimals ? jr_fixed(r, v, s->decimals, &n) : jr_int(r, v, &n))) {
@@ -37,8 +35,7 @@ static bool set_from_json(jcl_settings_txn_t *t, const jcl_setting_t *s, const j
     return jcl_settings_set_int(t, s, n);
 }
 
-static bool m_config_set(jcl_rpc_ctx_t *ctx, const jr_t *r, int p, jw_t *w)
-{
+static bool m_config_set(jcl_rpc_ctx_t *ctx, const jr_t *r, int p, jw_t *w) {
     if (!jr_is_obj(r, p)) {
         FAIL(JCL_RPC_ERR_PARAM, "object expected");
     }
@@ -47,7 +44,7 @@ static bool m_config_set(jcl_rpc_ctx_t *ctx, const jr_t *r, int p, jw_t *w)
     const jcl_settings_cfg_t *cfg = jcl_settings_cfg();
     for (int k = p + 1, n = 0; n < r->t[p].size; n++) {
         char key[40];
-        int v = k + 1;
+        int  v = k + 1;
         if (!jr_str(r, k, key, sizeof(key))) {
             FAIL(JCL_RPC_ERR_PARAM, "bad key");
         }
@@ -80,11 +77,10 @@ static bool m_config_set(jcl_rpc_ctx_t *ctx, const jr_t *r, int p, jw_t *w)
  * Describe the settings so clients can build forms without hardcoding them.
  * Paged: {"offset":N} -> {"total":T,"next":M,"items":[...]}.
  */
-static bool m_settings_schema(jcl_rpc_ctx_t *ctx, const jr_t *r, int p, jw_t *w)
-{
-    static const char *const types[] = { "bool", "int", "str", "enum" };
-    int32_t off = 0;
-    bool bad = false;
+static bool m_settings_schema(jcl_rpc_ctx_t *ctx, const jr_t *r, int p, jw_t *w) {
+    static const char *const types[] = {"bool", "int", "str", "enum"};
+    int32_t                  off     = 0;
+    bool                     bad     = false;
     jcl_rpc_get_int(r, p, "offset", 0, JCL_SETTINGS_MAX, &off, &bad);
     if (bad) {
         FAIL(JCL_RPC_ERR_PARAM, "offset");
@@ -103,9 +99,9 @@ static bool m_settings_schema(jcl_rpc_ctx_t *ctx, const jr_t *r, int p, jw_t *w)
         jw_kstr(w, "type", types[s->type]);
         if (s->unit) jw_kstr(w, "unit", s->unit);
         if (s->type == JCL_SET_INT || s->type == JCL_SET_ENUM) {
-            jw_key(w, "min"); jw_fixed(w, s->min, s->decimals);
-            jw_key(w, "max"); jw_fixed(w, s->max, s->decimals);
-            if (s->type == JCL_SET_INT) { jw_key(w, "step"); jw_fixed(w, s->step, s->decimals); }
+            jw_kfixed(w, "min", s->min, s->decimals);
+            jw_kfixed(w, "max", s->max, s->decimals);
+            if (s->type == JCL_SET_INT) jw_kfixed(w, "step", s->step, s->decimals);
         }
         if (s->type == JCL_SET_STR) jw_kint(w, "max_len", s->size - 1);
         if (s->decimals) jw_kint(w, "decimals", s->decimals);
@@ -132,12 +128,9 @@ static bool m_settings_schema(jcl_rpc_ctx_t *ctx, const jr_t *r, int p, jw_t *w)
 }
 
 static const jcl_rpc_method_t k_methods[] = {
-    { "config.get",      true, m_config_get },
-    { "config.set",      true, m_config_set },
-    { "settings.schema", true, m_settings_schema },
+    {"config.get",      true, m_config_get     },
+    {"config.set",      true, m_config_set     },
+    {"settings.schema", true, m_settings_schema},
 };
 
-void jcl_settings_register_rpc(void)
-{
-    jcl_rpc_register(k_methods, sizeof(k_methods) / sizeof(k_methods[0]));
-}
+void jcl_settings_register_rpc(void) { jcl_rpc_register(k_methods, sizeof(k_methods) / sizeof(k_methods[0])); }

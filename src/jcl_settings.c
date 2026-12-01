@@ -15,35 +15,27 @@ static const char *TAG = "settings";
 #define MAX_LISTENERS 8
 
 static const jcl_settings_cfg_t *s_cfg;
-static SemaphoreHandle_t s_lock;
-static StaticSemaphore_t s_lock_buf;
-static struct { jcl_settings_cb_t cb; void *ctx; } s_listeners[MAX_LISTENERS];
+static SemaphoreHandle_t         s_lock;
+static StaticSemaphore_t         s_lock_buf;
+static struct {
+    jcl_settings_cb_t cb;
+    void             *ctx;
+} s_listeners[MAX_LISTENERS];
 static int s_n_listeners;
 
-void jcl_settings_init(const jcl_settings_cfg_t *cfg)
-{
+void       jcl_settings_init(const jcl_settings_cfg_t *cfg) {
     s_cfg = cfg;
     configASSERT(cfg->count <= JCL_SETTINGS_MAX && cfg->store_size <= JCL_SETTINGS_STORE_MAX);
     s_lock = xSemaphoreCreateMutexStatic(&s_lock_buf);
 }
 
-const jcl_settings_cfg_t *jcl_settings_cfg(void)
-{
-    return s_cfg;
-}
+const jcl_settings_cfg_t *jcl_settings_cfg(void) { return s_cfg; }
 
-int jcl_settings_count(void)
-{
-    return s_cfg->count;
-}
+int                       jcl_settings_count(void) { return s_cfg->count; }
 
-const jcl_setting_t *jcl_settings_at(int i)
-{
-    return i >= 0 && i < s_cfg->count ? &s_cfg->table[i] : NULL;
-}
+const jcl_setting_t      *jcl_settings_at(int i) { return i >= 0 && i < s_cfg->count ? &s_cfg->table[i] : NULL; }
 
-const jcl_setting_t *jcl_settings_find(const char *key)
-{
+const jcl_setting_t      *jcl_settings_find(const char *key) {
     for (int i = 0; i < s_cfg->count; i++) {
         if (strcmp(s_cfg->table[i].key, key) == 0) {
             return &s_cfg->table[i];
@@ -52,31 +44,23 @@ const jcl_setting_t *jcl_settings_find(const char *key)
     return NULL;
 }
 
-int jcl_settings_index(const jcl_setting_t *s)
-{
-    return (int)(s - s_cfg->table);
-}
+int            jcl_settings_index(const jcl_setting_t *s) { return (int)(s - s_cfg->table); }
 
-bool jcl_settings_available(const jcl_setting_t *s)
-{
-    return s_cfg->available ? s_cfg->available(s) : true;
-}
+bool           jcl_settings_available(const jcl_setting_t *s) { return s_cfg->available ? s_cfg->available(s) : true; }
 
 /* ---- field access ------------------------------------------------ */
 
-static int32_t load(const void *c, const jcl_setting_t *s)
-{
+static int32_t load(const void *c, const jcl_setting_t *s) {
     const uint8_t *p = (const uint8_t *)c + s->offset;
     if (s->bit) return (*p & s->bit) != 0;
     switch (s->size) {
-    case 1: return s->is_signed ? *(const int8_t *)p : *(const uint8_t *)p;
-    case 2: return s->is_signed ? *(const int16_t *)p : *(const uint16_t *)p;
+    case 1:  return s->is_signed ? *(const int8_t *)p : *(const uint8_t *)p;
+    case 2:  return s->is_signed ? *(const int16_t *)p : *(const uint16_t *)p;
     default: return *(const int32_t *)p;
     }
 }
 
-static void store(void *c, const jcl_setting_t *s, int32_t v)
-{
+static void store(void *c, const jcl_setting_t *s, int32_t v) {
     uint8_t *p = (uint8_t *)c + s->offset;
     if (s->bit) {
         *p = v ? (*p | s->bit) : (*p & ~s->bit);
@@ -92,71 +76,53 @@ static void store(void *c, const jcl_setting_t *s, int32_t v)
         if (s->is_signed) *(int16_t *)p = (int16_t)v;
         else *(uint16_t *)p = (uint16_t)v;
         break;
-    default:
-        *(int32_t *)p = v;
-        break;
+    default: *(int32_t *)p = v; break;
     }
 }
 
-int32_t jcl_settings_get_int(const jcl_setting_t *s)
-{
-    return load(s_cfg->current(), s);
-}
+int32_t jcl_settings_get_int(const jcl_setting_t *s) { return load(s_cfg->current(), s); }
 
-int32_t jcl_settings_int(const char *key)
-{
+int32_t jcl_settings_int(const char *key) {
     const jcl_setting_t *s = jcl_settings_find(key);
     return s ? jcl_settings_get_int(s) : 0;
 }
 
-const char *jcl_settings_get_str(const jcl_setting_t *s)
-{
+const char *jcl_settings_get_str(const jcl_setting_t *s) {
     if (s->flags & JCL_SETF_SECRET) {
         return "";
     }
     return (const char *)s_cfg->current() + s->offset;
 }
 
-bool jcl_settings_is_set(const jcl_setting_t *s)
-{
-    return ((const char *)s_cfg->current() + s->offset)[0] != '\0';
-}
+bool jcl_settings_is_set(const jcl_setting_t *s) { return ((const char *)s_cfg->current() + s->offset)[0] != '\0'; }
 
-void jcl_settings_format(const jcl_setting_t *s, int32_t v, char *buf, int cap)
-{
+void jcl_settings_format(const jcl_setting_t *s, int32_t v, char *buf, int cap) {
     switch (s->type) {
-    case JCL_SET_BOOL:
-        snprintf(buf, cap, "%s", v ? "On" : "Off");
-        return;
-    case JCL_SET_ENUM:
-        snprintf(buf, cap, "%s", v >= s->min && v <= s->max ? s->names[v - s->min] : "?");
-        return;
-    case JCL_SET_INT: {
+    case JCL_SET_BOOL: snprintf(buf, cap, "%s", v ? "On" : "Off"); return;
+    case JCL_SET_ENUM: snprintf(buf, cap, "%s", v >= s->min && v <= s->max ? s->names[v - s->min] : "?"); return;
+    case JCL_SET_INT:  {
         if (s->zero_label && v == 0) {
             snprintf(buf, cap, "%s", s->zero_label);
             return;
         }
-        const char *u = s->unit ? s->unit : "";
+        const char *u  = s->unit ? s->unit : "";
         const char *sp = s->unit && strcmp(u, "%") != 0 ? " " : "";
         if (s->decimals) {
             int32_t div = 1;
             for (int i = 0; i < s->decimals; i++) div *= 10;
             int32_t a = v < 0 ? -v : v;
-            snprintf(buf, cap, "%s%ld.%0*ld%s%s", v < 0 ? "-" : "", (long)(a / div), s->decimals,
-                     (long)(a % div), sp, u);
+            snprintf(buf, cap, "%s%ld.%0*ld%s%s", v < 0 ? "-" : "", (long)(a / div), s->decimals, (long)(a % div), sp,
+                     u);
         } else {
             snprintf(buf, cap, "%ld%s%s", (long)v, sp, u);
         }
         return;
     }
-    default:
-        snprintf(buf, cap, "?");
-        return;
+    default: snprintf(buf, cap, "?"); return;
     }
 }
 
-void jcl_settings_format_current(const jcl_setting_t *s, char *buf, int cap)
-{
+void jcl_settings_format_current(const jcl_setting_t *s, char *buf, int cap) {
     if (s->type == JCL_SET_STR) {
         if (s->flags & JCL_SETF_SECRET) {
             snprintf(buf, cap, "%s", jcl_settings_is_set(s) ? "(set)" : "(not set)");
@@ -169,22 +135,23 @@ void jcl_settings_format_current(const jcl_setting_t *s, char *buf, int cap)
     jcl_settings_format(s, jcl_settings_get_int(s), buf, cap);
 }
 
-int32_t jcl_settings_next(const jcl_setting_t *s, int32_t v, int dir)
-{
+int32_t jcl_settings_next(const jcl_setting_t *s, int32_t v, int dir) {
     if (s->type == JCL_SET_BOOL) {
         return !v;
     }
     if (s->n_presets) {
         int n = s->n_presets;
         if (dir > 0) {
-            for (int i = 0; i < n; i++) if (s->presets[i] > v) return s->presets[i];
+            for (int i = 0; i < n; i++)
+                if (s->presets[i] > v) return s->presets[i];
             return s->presets[0];
         }
-        for (int i = n - 1; i >= 0; i--) if (s->presets[i] < v) return s->presets[i];
+        for (int i = n - 1; i >= 0; i--)
+            if (s->presets[i] < v) return s->presets[i];
         return s->presets[n - 1];
     }
     int32_t step = s->step > 0 ? s->step : 1;
-    int32_t n = v + (dir > 0 ? step : -step);
+    int32_t n    = v + (dir > 0 ? step : -step);
     if (n > s->max) n = s->min;
     if (n < s->min) n = s->max;
     return n;
@@ -192,19 +159,14 @@ int32_t jcl_settings_next(const jcl_setting_t *s, int32_t v, int dir)
 
 /* ---- transactions ------------------------------------------------ */
 
-void jcl_settings_mark(jcl_settings_txn_t *t, const jcl_setting_t *s)
-{
+void jcl_settings_mark(jcl_settings_txn_t *t, const jcl_setting_t *s) {
     int i = jcl_settings_index(s);
     t->changed[i / 32] |= 1u << (i % 32);
 }
 
-static bool is_marked(const uint32_t *bits, int i)
-{
-    return bits[i / 32] & (1u << (i % 32));
-}
+static bool is_marked(const uint32_t *bits, int i) { return bits[i / 32] & (1u << (i % 32)); }
 
-void jcl_settings_begin(jcl_settings_txn_t *t)
-{
+void        jcl_settings_begin(jcl_settings_txn_t *t) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     memcpy(t->store, s_cfg->current(), s_cfg->store_size);
     xSemaphoreGive(s_lock);
@@ -213,18 +175,15 @@ void jcl_settings_begin(jcl_settings_txn_t *t)
     t->error = NULL;
 }
 
-bool jcl_settings_txn_changed(const jcl_settings_txn_t *t, const jcl_setting_t *s)
-{
+bool jcl_settings_txn_changed(const jcl_settings_txn_t *t, const jcl_setting_t *s) {
     return is_marked(t->changed, jcl_settings_index(s));
 }
 
-bool jcl_settings_txn_given(const jcl_settings_txn_t *t, const jcl_setting_t *s)
-{
+bool jcl_settings_txn_given(const jcl_settings_txn_t *t, const jcl_setting_t *s) {
     return is_marked(t->given, jcl_settings_index(s));
 }
 
-bool jcl_settings_set_int(jcl_settings_txn_t *t, const jcl_setting_t *s, int32_t v)
-{
+bool jcl_settings_set_int(jcl_settings_txn_t *t, const jcl_setting_t *s, int32_t v) {
     if (!s || s->type == JCL_SET_STR) {
         t->error = "not a number setting";
         return false;
@@ -240,8 +199,7 @@ bool jcl_settings_set_int(jcl_settings_txn_t *t, const jcl_setting_t *s, int32_t
     return true;
 }
 
-bool jcl_settings_set_str(jcl_settings_txn_t *t, const jcl_setting_t *s, const char *v)
-{
+bool jcl_settings_set_str(jcl_settings_txn_t *t, const jcl_setting_t *s, const char *v) {
     if (!s || s->type != JCL_SET_STR) {
         t->error = "not a text setting";
         return false;
@@ -257,8 +215,7 @@ bool jcl_settings_set_str(jcl_settings_txn_t *t, const jcl_setting_t *s, const c
     return true;
 }
 
-bool jcl_settings_commit(jcl_settings_txn_t *t, jcl_set_src_t src, bool *reboot)
-{
+bool jcl_settings_commit(jcl_settings_txn_t *t, jcl_set_src_t src, bool *reboot) {
     if (reboot) *reboot = false;
     if (t->error) {
         return false;
@@ -278,11 +235,10 @@ bool jcl_settings_commit(jcl_settings_txn_t *t, jcl_set_src_t src, bool *reboot)
     for (int i = 0; i < s_cfg->count; i++) {
         if (!is_marked(t->changed, i)) continue;
         const jcl_setting_t *s = &s_cfg->table[i];
-        bool differs = s->type == JCL_SET_STR
-                           ? strcmp((char *)merged + s->offset, (char *)t->store + s->offset) != 0
-                           : load(t->store, s) != load(merged, s);
+        bool differs = s->type == JCL_SET_STR ? strcmp((char *)merged + s->offset, (char *)t->store + s->offset) != 0
+                                              : load(t->store, s) != load(merged, s);
         if (s->bit) store(merged, s, load(t->store, s)); /* only this bit of the byte */
-        else        memcpy(merged + s->offset, t->store + s->offset, s->size);
+        else memcpy(merged + s->offset, t->store + s->offset, s->size);
         if (!differs) {
             t->changed[i / 32] &= ~(1u << (i % 32)); /* no-op: don't apply or notify */
             continue;
@@ -321,8 +277,7 @@ bool jcl_settings_commit(jcl_settings_txn_t *t, jcl_set_src_t src, bool *reboot)
     return true;
 }
 
-void jcl_settings_to_json(jw_t *w)
-{
+void jcl_settings_to_json(jw_t *w) {
     if (s_cfg->json_extra) {
         s_cfg->json_extra(w);
     }
@@ -340,18 +295,16 @@ void jcl_settings_to_json(jw_t *w)
         } else if (s->type == JCL_SET_BOOL) {
             jw_kbool(w, s->key, jcl_settings_get_int(s) != 0);
         } else if (s->decimals) {
-            jw_key(w, s->key);
-            jw_fixed(w, jcl_settings_get_int(s), s->decimals);
+            jw_kfixed(w, s->key, jcl_settings_get_int(s), s->decimals);
         } else {
             jw_kint(w, s->key, jcl_settings_get_int(s));
         }
     }
 }
 
-void jcl_settings_subscribe(jcl_settings_cb_t cb, void *ctx)
-{
+void jcl_settings_subscribe(jcl_settings_cb_t cb, void *ctx) {
     if (s_n_listeners < MAX_LISTENERS) {
-        s_listeners[s_n_listeners].cb = cb;
+        s_listeners[s_n_listeners].cb  = cb;
         s_listeners[s_n_listeners].ctx = ctx;
         s_n_listeners++;
     }
