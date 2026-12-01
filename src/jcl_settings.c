@@ -67,6 +67,7 @@ bool jcl_settings_available(const jcl_setting_t *s)
 static int32_t load(const void *c, const jcl_setting_t *s)
 {
     const uint8_t *p = (const uint8_t *)c + s->offset;
+    if (s->bit) return (*p & s->bit) != 0;
     switch (s->size) {
     case 1: return s->is_signed ? *(const int8_t *)p : *(const uint8_t *)p;
     case 2: return s->is_signed ? *(const int16_t *)p : *(const uint16_t *)p;
@@ -77,6 +78,10 @@ static int32_t load(const void *c, const jcl_setting_t *s)
 static void store(void *c, const jcl_setting_t *s, int32_t v)
 {
     uint8_t *p = (uint8_t *)c + s->offset;
+    if (s->bit) {
+        *p = v ? (*p | s->bit) : (*p & ~s->bit);
+        return;
+    }
     switch (s->size) {
     case 1:
         if (s->type == JCL_SET_BOOL) *(bool *)p = v != 0;
@@ -276,7 +281,8 @@ bool jcl_settings_commit(jcl_settings_txn_t *t, jcl_set_src_t src, bool *reboot)
         bool differs = s->type == JCL_SET_STR
                            ? strcmp((char *)merged + s->offset, (char *)t->store + s->offset) != 0
                            : load(t->store, s) != load(merged, s);
-        memcpy(merged + s->offset, t->store + s->offset, s->size);
+        if (s->bit) store(merged, s, load(t->store, s)); /* only this bit of the byte */
+        else        memcpy(merged + s->offset, t->store + s->offset, s->size);
         if (!differs) {
             t->changed[i / 32] &= ~(1u << (i % 32)); /* no-op: don't apply or notify */
             continue;

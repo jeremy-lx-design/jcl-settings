@@ -41,7 +41,12 @@ typedef enum { JCL_SET_BOOL, JCL_SET_INT, JCL_SET_STR, JCL_SET_ENUM } jcl_set_ty
 
 #define JCL_SETTINGS_MAX       64
 #ifndef JCL_SETTINGS_STORE_MAX
-#define JCL_SETTINGS_STORE_MAX 768 /* bytes: largest config struct supported */
+#if defined(ESP_PLATFORM)
+#include "sdkconfig.h"
+#define JCL_SETTINGS_STORE_MAX CONFIG_JCL_SETTINGS_STORE_MAX /* Kconfig: largest config struct */
+#else
+#define JCL_SETTINGS_STORE_MAX 768
+#endif
 #endif
 
 typedef struct {
@@ -61,12 +66,14 @@ typedef struct {
     const int32_t *presets;    /* suggested values for on-device editing */
     uint8_t n_presets;
     const char *zero_label;    /* shown instead of 0 ("Off", "Never"), or NULL */
+    uint8_t bit;               /* JCL_SET_BOOL in a flags byte: its mask (0: a whole byte) */
 } jcl_setting_t;
 
 /* Helpers for tables over a config struct type T. */
 #define JCL_SET_FIELD(T, f) .offset = offsetof(T, f), .size = sizeof(((T *)0)->f), \
                             .is_signed = ((__typeof__(((T *)0)->f))-1 < 0)
 #define JCL_SET_STRF(T, f)  .offset = offsetof(T, f), .size = sizeof(((T *)0)->f)
+#define JCL_SET_FLAG(T, f, m) .offset = offsetof(T, f), .size = 1, .bit = (m)  /* bool = one bit of a byte */
 #define JCL_SET_PRESETS(a)  .presets = a, .n_presets = sizeof(a) / sizeof(a[0])
 
 typedef enum { JCL_SRC_BOOT, JCL_SRC_BLE, JCL_SRC_MQTT, JCL_SRC_LOCAL, JCL_SRC_OSC } jcl_set_src_t;

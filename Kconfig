@@ -1,0 +1,12 @@
+menu "jcl settings"
+
+    config JCL_SETTINGS_STORE_MAX
+        int "Largest settings struct (bytes)"
+        range 64 4096
+        default 768
+        help
+            Size of the config struct copies jcl-settings keeps (one per
+            transaction, two for commits). Set it to your config struct's
+            size, rounded up to 4: every extra byte is paid several times.
+
+endmenu
