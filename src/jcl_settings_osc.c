@@ -32,9 +32,9 @@ static const char *TAG = "osc";
 static StackType_t                   s_stack[OSC_STACK];
 static StaticTask_t                  s_task;
 static int                           s_sock = -1;
-static uint8_t                       s_rx[PKT_MAX], s_tx[PKT_MAX];
+static uint8_t                       s_pkt[PKT_MAX]; /* request, then replies */
 static const jcl_settings_osc_cfg_t *s_cfg;
-static char                          s_root[40]; /* "<prefix>/" */
+static char                          s_root[40];     /* "<prefix>/" */
 static size_t                        s_root_len;
 
 static int                           pad4(int n) { return (n + 3) & ~3; }
@@ -60,22 +60,22 @@ static int put_str(uint8_t *b, int n, const char *s) {
 }
 
 static void reply(const struct sockaddr_in *to, const char *addr, const jcl_setting_t *s) {
-    int n = put_str(s_tx, 0, addr);
+    int n = put_str(s_pkt, 0, addr);
     if (n < 0) return;
     char tag[4] = {',', 0, 0, 0};
     char val[256];
     if (s->type == JCL_SET_STR) {
         tag[1] = 's';
-        snprintf(val, sizeof(val), "%s", jcl_settings_get_str(s));
+        strlcpy(val, jcl_settings_get_str(s), sizeof(val));
     } else if (s->type == JCL_SET_BOOL) {
         tag[1] = jcl_settings_get_int(s) ? 'T' : 'F';
     } else {
         tag[1] = s->decimals ? 'f' : 'i';
     }
-    n = put_str(s_tx, n, tag);
+    n = put_str(s_pkt, n, tag);
     if (n < 0) return;
     if (tag[1] == 's') {
-        n = put_str(s_tx, n, val);
+        n = put_str(s_pkt, n, val);
     } else if (tag[1] == 'i' || tag[1] == 'f') {
         if (n + 4 > PKT_MAX) return;
         int32_t v = jcl_settings_get_int(s);
@@ -84,34 +84,34 @@ static void reply(const struct sockaddr_in *to, const char *addr, const jcl_sett
             for (int i = 0; i < s->decimals; i++) f /= 10.0f;
             uint32_t bits;
             memcpy(&bits, &f, 4);
-            put32(s_tx + n, bits);
+            put32(s_pkt + n, bits);
         } else {
-            put32(s_tx + n, (uint32_t)v);
+            put32(s_pkt + n, (uint32_t)v);
         }
         n += 4;
     }
-    if (n > 0) sendto(s_sock, s_tx, n, 0, (const struct sockaddr *)to, sizeof(*to));
+    if (n > 0) sendto(s_sock, s_pkt, n, 0, (const struct sockaddr *)to, sizeof(*to));
 }
 
 static void reply_error(const struct sockaddr_in *to, const char *msg) {
     char a[48];
     snprintf(a, sizeof(a), "%serror", s_root);
-    int n = put_str(s_tx, 0, a);
-    if (n >= 0) n = put_str(s_tx, n, ",s");
-    if (n >= 0) n = put_str(s_tx, n, msg);
-    if (n > 0) sendto(s_sock, s_tx, n, 0, (const struct sockaddr *)to, sizeof(*to));
+    int n = put_str(s_pkt, 0, a);
+    if (n >= 0) n = put_str(s_pkt, n, ",s");
+    if (n >= 0) n = put_str(s_pkt, n, msg);
+    if (n > 0) sendto(s_sock, s_pkt, n, 0, (const struct sockaddr *)to, sizeof(*to));
 }
 
 static void handle(int len, const struct sockaddr_in *from) {
     /* address */
-    const char *addr = (const char *)s_rx;
+    const char *addr = (const char *)s_pkt;
     int         alen = (int)strnlen(addr, len);
     if (alen >= len || strncmp(addr, s_root, s_root_len) != 0) return;
     int         p    = pad4(alen + 1);
     const char *tags = "";
-    if (p < len && s_rx[p] == ',') {
-        tags   = (const char *)s_rx + p + 1;
-        int tl = (int)strnlen((const char *)s_rx + p, len - p);
+    if (p < len && s_pkt[p] == ',') {
+        tags   = (const char *)s_pkt + p + 1;
+        int tl = (int)strnlen((const char *)s_pkt + p, len - p);
         p += pad4(tl + 1);
     }
 
@@ -131,7 +131,7 @@ static void handle(int len, const struct sockaddr_in *from) {
     char out[64];
     if (!strncmp(rest, "identify", 8)) {
         int secs = 10;
-        if (tags[0] == 'i' && p + 4 <= len) secs = (int)be32(s_rx + p);
+        if (tags[0] == 'i' && p + 4 <= len) secs = (int)be32(s_pkt + p);
         if (s_cfg->identify) s_cfg->identify(secs < 1 ? 1 : secs > 120 ? 120 : secs);
         return;
     }
@@ -162,14 +162,14 @@ static void handle(int len, const struct sockaddr_in *from) {
         reply_error(from, out);
         return;
     }
-    static jcl_settings_txn_t t; /* osc task only */
-    jcl_settings_begin(&t);
+    jcl_settings_txn_t *t = jcl_settings_txn_take();
+    jcl_settings_begin(t);
     bool ok  = false;
     char tag = tags[0];
     if (tag == 'T' || tag == 'F') {
-        ok = jcl_settings_set_int(&t, s, tag == 'T');
+        ok = jcl_settings_set_int(t, s, tag == 'T');
     } else if ((tag == 'i' || tag == 'f') && p + 4 <= len) {
-        uint32_t raw = be32(s_rx + p);
+        uint32_t raw = be32(s_pkt + p);
         int32_t  v;
         if (tag == 'i') {
             v = (int32_t)raw;
@@ -180,18 +180,20 @@ static void handle(int len, const struct sockaddr_in *from) {
             for (int i = 0; i < s->decimals; i++) f *= 10.0f;
             v = (int32_t)(f < 0 ? f - 0.5f : f + 0.5f);
         }
-        ok = jcl_settings_set_int(&t, s, v);
+        ok = jcl_settings_set_int(t, s, v);
     } else if (tag == 's' && s->type == JCL_SET_STR) {
-        ok = jcl_settings_set_str(&t, s, (const char *)s_rx + p);
+        ok = jcl_settings_set_str(t, s, (const char *)s_pkt + p);
     } else {
-        t.error = "unsupported argument type";
+        t->error = "unsupported argument type";
     }
     bool reboot = false;
-    if (ok && jcl_settings_commit(&t, JCL_SRC_OSC, &reboot)) {
+    ok          = ok && jcl_settings_commit(t, JCL_SRC_OSC, &reboot);
+    if (!ok) snprintf(out, sizeof(out), "%s: %s", s->key, t->error ? t->error : "failed");
+    jcl_settings_txn_give();
+    if (ok) {
         reply(from, out, s);
         if (reboot) jcl_reboot_later(500);
     } else {
-        snprintf(out, sizeof(out), "%s: %s", s->key, t.error ? t.error : "failed");
         reply_error(from, out);
     }
 }
@@ -200,12 +202,12 @@ static void osc_task(void *arg) {
     for (;;) {
         struct sockaddr_in from;
         socklen_t          fl = sizeof(from);
-        int                n  = recvfrom(s_sock, s_rx, sizeof(s_rx) - 1, 0, (struct sockaddr *)&from, &fl);
+        int                n  = recvfrom(s_sock, s_pkt, sizeof(s_pkt) - 1, 0, (struct sockaddr *)&from, &fl);
         if (n <= 0) {
             vTaskDelay(pdMS_TO_TICKS(100));
             continue;
         }
-        s_rx[n] = 0;
+        s_pkt[n] = 0;
         handle(n, &from);
     }
 }

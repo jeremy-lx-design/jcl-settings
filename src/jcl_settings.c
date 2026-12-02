@@ -21,12 +21,16 @@ static struct {
     jcl_settings_cb_t cb;
     void             *ctx;
 } s_listeners[MAX_LISTENERS];
-static int s_n_listeners;
+static int                s_n_listeners;
+static jcl_settings_txn_t s_txn; /* shared, under s_txn_lock */
+static SemaphoreHandle_t  s_txn_lock;
+static StaticSemaphore_t  s_txn_lock_buf;
 
-void       jcl_settings_init(const jcl_settings_cfg_t *cfg) {
+void                      jcl_settings_init(const jcl_settings_cfg_t *cfg) {
     s_cfg = cfg;
     configASSERT(cfg->count <= JCL_SETTINGS_MAX && cfg->store_size <= JCL_SETTINGS_STORE_MAX);
-    s_lock = xSemaphoreCreateMutexStatic(&s_lock_buf);
+    s_lock     = xSemaphoreCreateMutexStatic(&s_lock_buf);
+    s_txn_lock = xSemaphoreCreateMutexStatic(&s_txn_lock_buf);
 }
 
 const jcl_settings_cfg_t *jcl_settings_cfg(void) { return s_cfg; }
@@ -98,11 +102,11 @@ bool jcl_settings_is_set(const jcl_setting_t *s) { return ((const char *)s_cfg->
 
 void jcl_settings_format(const jcl_setting_t *s, int32_t v, char *buf, int cap) {
     switch (s->type) {
-    case JCL_SET_BOOL: snprintf(buf, cap, "%s", v ? "On" : "Off"); return;
-    case JCL_SET_ENUM: snprintf(buf, cap, "%s", v >= s->min && v <= s->max ? s->names[v - s->min] : "?"); return;
+    case JCL_SET_BOOL: strlcpy(buf, v ? "On" : "Off", cap); return;
+    case JCL_SET_ENUM: strlcpy(buf, v >= s->min && v <= s->max ? s->names[v - s->min] : "?", cap); return;
     case JCL_SET_INT:  {
         if (s->zero_label && v == 0) {
-            snprintf(buf, cap, "%s", s->zero_label);
+            strlcpy(buf, s->zero_label, cap);
             return;
         }
         const char *u  = s->unit ? s->unit : "";
@@ -125,10 +129,10 @@ void jcl_settings_format(const jcl_setting_t *s, int32_t v, char *buf, int cap) 
 void jcl_settings_format_current(const jcl_setting_t *s, char *buf, int cap) {
     if (s->type == JCL_SET_STR) {
         if (s->flags & JCL_SETF_SECRET) {
-            snprintf(buf, cap, "%s", jcl_settings_is_set(s) ? "(set)" : "(not set)");
+            strlcpy(buf, jcl_settings_is_set(s) ? "(set)" : "(not set)", cap);
         } else {
             const char *v = jcl_settings_get_str(s);
-            snprintf(buf, cap, "%s", v[0] ? v : "-");
+            strlcpy(buf, v[0] ? v : "-", cap);
         }
         return;
     }
@@ -338,6 +342,13 @@ bool jcl_settings_commit(jcl_settings_txn_t *t, jcl_set_src_t src, bool *reboot)
     }
     return true;
 }
+
+jcl_settings_txn_t *jcl_settings_txn_take(void) {
+    xSemaphoreTake(s_txn_lock, portMAX_DELAY);
+    return &s_txn;
+}
+
+void jcl_settings_txn_give(void) { xSemaphoreGive(s_txn_lock); }
 
 void jcl_settings_to_json(jw_t *w) {
     if (s_cfg->json_extra) {

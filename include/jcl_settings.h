@@ -156,6 +156,11 @@ void                      jcl_settings_mark(jcl_settings_txn_t *t, const jcl_set
  */
 bool                      jcl_settings_commit(jcl_settings_txn_t *t, jcl_set_src_t src, bool *reboot);
 
+/* One transaction for connectors to share rather than each keeping one (they're
+ * big): take it (waits while another task has it), use it, give it back. */
+jcl_settings_txn_t       *jcl_settings_txn_take(void);
+void                      jcl_settings_txn_give(void);
+
 /* Listeners: called after every successful commit, in the committing task. */
 typedef void (*jcl_settings_cb_t)(const uint32_t *changed, jcl_set_src_t src, void *ctx);
 void jcl_settings_subscribe(jcl_settings_cb_t cb, void *ctx);

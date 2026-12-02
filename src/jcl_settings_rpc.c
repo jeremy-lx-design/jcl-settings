@@ -39,34 +39,40 @@ static bool m_config_set(jcl_rpc_ctx_t *ctx, const jr_t *r, int p, jw_t *w) {
     if (!jr_is_obj(r, p)) {
         FAIL(JCL_RPC_ERR_PARAM, "object expected");
     }
-    static jcl_settings_txn_t t; /* RPC task only */
-    jcl_settings_begin(&t);
+    jcl_settings_txn_t       *t   = jcl_settings_txn_take();
     const jcl_settings_cfg_t *cfg = jcl_settings_cfg();
-    for (int k = p + 1, n = 0; n < r->t[p].size; n++) {
+    const char               *err = NULL;
+    jcl_settings_begin(t);
+    for (int k = p + 1, n = 0; !err && n < r->t[p].size; n++) {
         char key[40];
         int  v = k + 1;
         if (!jr_str(r, k, key, sizeof(key))) {
-            FAIL(JCL_RPC_ERR_PARAM, "bad key");
+            err = "bad key";
+            break;
         }
         const jcl_setting_t *s = jcl_settings_find(key);
-        if (!s && cfg->set_extra && cfg->set_extra(&t, key, r, v)) {
-            if (t.error) {
-                snprintf(s_errbuf, sizeof(s_errbuf), "%s", t.error);
-                FAIL(JCL_RPC_ERR_PARAM, s_errbuf);
+        if (!s && cfg->set_extra && cfg->set_extra(t, key, r, v)) {
+            if (t->error) {
+                strlcpy(s_errbuf, t->error, sizeof(s_errbuf));
+                err = s_errbuf;
             }
         } else if (!s) {
             snprintf(s_errbuf, sizeof(s_errbuf), "unknown setting: %s", key);
-            FAIL(JCL_RPC_ERR_PARAM, s_errbuf);
-        } else if (!set_from_json(&t, s, r, v)) {
-            snprintf(s_errbuf, sizeof(s_errbuf), "%s: %s", key, t.error);
-            FAIL(JCL_RPC_ERR_PARAM, s_errbuf);
+            err = s_errbuf;
+        } else if (!set_from_json(t, s, r, v)) {
+            snprintf(s_errbuf, sizeof(s_errbuf), "%s: %s", key, t->error);
+            err = s_errbuf;
         }
         k = jr_skip(r, v);
     }
     bool reboot = false;
-    if (!jcl_settings_commit(&t, ctx->conn == JCL_RPC_CONN_MQTT ? JCL_SRC_MQTT : JCL_SRC_BLE, &reboot)) {
-        snprintf(s_errbuf, sizeof(s_errbuf), "%s", t.error ? t.error : "failed");
-        FAIL(JCL_RPC_ERR_PARAM, s_errbuf);
+    if (!err && !jcl_settings_commit(t, ctx->conn == JCL_RPC_CONN_MQTT ? JCL_SRC_MQTT : JCL_SRC_BLE, &reboot)) {
+        strlcpy(s_errbuf, t->error ? t->error : "failed", sizeof(s_errbuf));
+        err = s_errbuf;
+    }
+    jcl_settings_txn_give();
+    if (err) {
+        FAIL(JCL_RPC_ERR_PARAM, err);
     }
     ctx->reboot = reboot;
     jw_kbool(w, "reboot", reboot);
