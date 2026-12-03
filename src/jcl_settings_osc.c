@@ -26,10 +26,12 @@
 
 static const char *TAG = "osc";
 
-#define OSC_STACK 4096
-#define PKT_MAX   512
+#ifndef JCL_SETTINGS_OSC_STACK
+#define JCL_SETTINGS_OSC_STACK 4096 /* bytes; jcl_config.h may override */
+#endif
+#define PKT_MAX 512
 
-static StackType_t                   s_stack[OSC_STACK];
+static StackType_t                   s_stack[JCL_SETTINGS_OSC_STACK];
 static StaticTask_t                  s_task;
 static int                           s_sock = -1;
 static uint8_t                       s_pkt[PKT_MAX]; /* request, then replies */
@@ -223,6 +225,6 @@ void jcl_settings_osc_start(const jcl_settings_osc_cfg_t *cfg) {
         ESP_LOGE(TAG, "can't listen on UDP %u", port);
         return;
     }
-    xTaskCreateStatic(osc_task, "osc", OSC_STACK, NULL, 4, s_stack, &s_task);
+    xTaskCreateStatic(osc_task, "osc", JCL_SETTINGS_OSC_STACK, NULL, 4, s_stack, &s_task);
     ESP_LOGI(TAG, "listening on UDP %u", port);
 }

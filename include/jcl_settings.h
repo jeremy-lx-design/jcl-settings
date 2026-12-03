@@ -23,6 +23,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#if defined(__has_include)
+#if __has_include("jcl_config.h") /* the project's overrides */
+#include "jcl_config.h"
+#endif
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -39,14 +45,17 @@ typedef enum { JCL_SET_BOOL, JCL_SET_INT, JCL_SET_STR, JCL_SET_ENUM } jcl_set_ty
 /* apply: bits 0..6 are the application's; this one is reserved */
 #define JCL_SETA_REBOOT   0x80 /* needs a restart */
 
-#define JCL_SETTINGS_MAX  64
-#ifndef JCL_SETTINGS_STORE_MAX
-#if defined(ESP_PLATFORM)
-#include "sdkconfig.h"
-#define JCL_SETTINGS_STORE_MAX CONFIG_JCL_SETTINGS_STORE_MAX /* Kconfig: largest config struct */
-#else
-#define JCL_SETTINGS_STORE_MAX 768
+/* Overridable in the project's jcl_config.h. */
+#ifndef JCL_SETTINGS_MAX
+#define JCL_SETTINGS_MAX 64 /* settings registered */
 #endif
+/*
+ * Size of the config struct copies kept (one per transaction, two for
+ * commits). Set it to your config struct's size, rounded up to 4: every extra
+ * byte is paid several times.
+ */
+#ifndef JCL_SETTINGS_STORE_MAX
+#define JCL_SETTINGS_STORE_MAX 768
 #endif
 
 typedef struct {
